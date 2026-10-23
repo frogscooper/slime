@@ -56,10 +56,11 @@ def main():
     model.learn(total_timesteps=args.steps, progress_bar=False)
     model.save(out / "model")
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    dirty = bool(subprocess.run(["git", "status", "--porcelain"], cwd=REPO, capture_output=True, text=True).stdout.strip())
     (out / "train.json").write_text(
         json.dumps(
             {"steps": args.steps, "envs": args.envs, "seed": args.seed, "config": config,
-             "git_commit": commit, "seconds": round(time.time() - t0, 1)},
+             "git_commit": commit, "git_dirty": dirty, "seconds": round(time.time() - t0, 1)},
             indent=2,
         )
     )

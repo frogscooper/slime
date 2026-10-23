@@ -163,6 +163,68 @@ From `configs/stat-selection.json` (200×200, Jones preset, SA ∈ {22.5, 45} ×
 
 Single runs vary by 3–17% between seeds, so average several seeds per parameter setting when fitting.
 
+## Slime Pong (reinforcement learning)
+
+A policy learns to play Pong by **steering a slime blob with food**. The slime is the paddle's muscle; the policy is the brain.
+
+**Setup** (`src/pong/env.ts`)
+- **Slime lane:** 24×96 cells, 3% agents (about 70), exclusion on, Jones settings with SD 5.
+- **Paddle:** the row where agents are densest (9-row box blur). It reads the organism itself, not the trail, because the trail also contains the projected food.
+- **Field:** 160 wide, same height as the lane. The ball bounces off the top, bottom and left walls.
+- **Scoring:** a ball reaching the right edge within 7 px of the paddle is returned (+1); otherwise it's lost (−1) and a new ball is served.
+- **Action:** where to put the single food source, one of 16 heights. Each action lasts 8 simulation steps.
+- **Observation:** ball position and velocity, paddle and food height, the spread of the body, and a 12-bin histogram of agents along the lane.
+- **Episode:** 600 actions.
+
+**Why it's set up like this.** `npm run tracking` measures how well the slime follows moving food. With a full Jones network, the body barely follows at all: the trail does, but only because of the food's own chemical. A sparse population gathers almost completely on a food source left in place (96–100% of agents). It then follows the food closely if the food moves slower than about 0.25 px per step, but takes 300–700 steps to relocate after a jump. The ball speed (0.75) is set so that chasing the ball fails and anticipating it pays.
+
+**Running it**
+
+```bash
+python -m venv .venv
+```
+
+```bash
+.venv/Scripts/python -m pip install -r python/requirements.txt
+```
+
+```bash
+.venv/Scripts/python python/train.py --steps 1000000 --envs 12 --out runs/pong-ppo
+```
+
+```bash
+.venv/Scripts/python python/evaluate.py --model runs/pong-ppo/model --episodes 20
+```
+
+```bash
+npm run pong-eval -- --episodes 10
+```
+
+- `train.py` trains PPO (stable-baselines3) on parallel environments. Each one is a Node process running the TypeScript environment, talking JSON lines (`scripts/pong-server.ts`).
+- `evaluate.py` scores the policy and the hand-coded baselines on the same held-out seeds, and writes `replay-<policy>.json`.
+- `npm run pong-eval` scores the baselines quickly, without Python.
+- On `/pong.html`, load a replay file to rewatch an evaluated episode exactly. The page checks that the replayed score matches. It can also play the baselines live.
+
+**Results**
+
+20 held-out episodes (seeds 900001–900020), default config:
+
+| Policy | Hit rate | Return / episode |
+| --- | --- | --- |
+| Parked paddle | 9.4% | −16.4 |
+| Random | 14.5% | −13.7 |
+| Food at the ball's height | 12.5% | −14.8 |
+| PPO, 1M steps (7 min) | 33.4% | −5.6 |
+| **PPO, 4M steps (39 min)** | **55.0%** | **+1.5** |
+| PPO, 1M steps, also given the predicted arrival point (ablation) | 52.9% | +0.9 |
+| Food at the predicted arrival point (hand-coded) | 90.6% | +9.5 |
+
+- **PPO learns to anticipate.** From ball position and velocity alone, it beats chasing the ball by more than 4× and was still improving at 4M steps.
+- **It hasn't caught up with the hand-coded interceptor.** That controller uses the exact geometry of wall bounces; the learner has to discover it.
+- **Prediction is part of the difficulty, but not all.** Given the predicted arrival point (`configs/pong-intercept-ablation.json`), PPO reaches the 4M result in a quarter of the steps, yet after 1M steps it is still far from 91%. Learning to steer the slime takes time too, because each action shows up in the reward only after about 27 ticks.
+
+**Not tried yet:** longer runs, frame stacking or recurrent policies (the body's lag is partly hidden from the policy), reward shaping (`shaping`), and tuning PPO's settings.
+
 ## Analysis (`src/analysis`)
 
 All analysis code is CPU-only and deterministic.
@@ -222,3 +284,4 @@ const m = networkMetrics(fg, tero.kept(0.05 * Math.max(...tero.D)), terms);
 - **Edge bundling.** Graph extraction is the input it needs; the bundling step isn't built.
 - **Wrapping in graph extraction.** On a torus, edges that cross the map border are cut.
 - **Rust port of the CPU reference.**
+- **Repellents for Pong.** The trail is unsigned, so a policy can only pull the slime, not push it. A signed trail or a separate repellent field would give it a second control.
