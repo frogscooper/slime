@@ -1,6 +1,5 @@
 import { rampShader } from './ramp';
 import { PCG_WGSL } from './rng';
-import { BIRTH_SALT } from './cpu';
 import { DEAD, FIXED_SCALE } from './types';
 
 /** 64-byte uniform block shared by every pass. Keep in sync with WebGpuEngine.writeParams. */
@@ -57,7 +56,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (i >= P.agentCount) { return; }
   var a = agents[i];
   if ((a.species & DEAD) != 0u) { return; }
-  var h = pcg(i ^ pcg(P.frame ^ P.seed));
+  // P.seed holds the movement stream key (streamKey(seed, STREAM.move)), computed on the host.
+  var h = hash3(i, P.frame, P.seed);
 
   // Sense and turn.
   let f = sense(a.pos, a.angle);
@@ -207,7 +207,6 @@ fn fs(i: VOut) -> @location(0) vec4<f32> {
 export const POPULATION_WGSL = /* wgsl */ `
 ${PCG_WGSL}
 const DEAD: u32 = ${DEAD}u;
-const BIRTH_SALT: u32 = ${BIRTH_SALT}u;
 const TAU: f32 = 6.283185307179586;
 
 struct Pop {
@@ -307,7 +306,8 @@ fn birthClaim(@builtin(global_invocation_id) gid: vec3<u32>) {
   var dirs = array<vec2<i32>, 8>(
     vec2<i32>(1, 0), vec2<i32>(1, 1), vec2<i32>(0, 1), vec2<i32>(-1, 1),
     vec2<i32>(-1, 0), vec2<i32>(-1, -1), vec2<i32>(0, -1), vec2<i32>(1, -1));
-  var h = pcg(i ^ pcg(Q.frame ^ Q.seed ^ BIRTH_SALT));
+  // Q.seed holds the birth stream key (streamKey(seed, STREAM.birth)), computed on the host.
+  var h = hash3(i, Q.frame, Q.seed);
   let start = h % 8u;
   for (var k = 0u; k < 8u; k++) {
     let nc = offsetCell(c, dirs[(start + k) % 8u]);

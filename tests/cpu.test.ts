@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CpuEngine } from '../src/engine/cpu';
 import { makeMaze } from '../src/engine/obstacles';
-import { pcg, rand01 } from '../src/engine/rng';
+import { hash3, pcg, rand01, STREAM, streamKey } from '../src/engine/rng';
 import { spawnAgents } from '../src/engine/spawn';
 
 function hash(a: Uint32Array | Float32Array): number {
@@ -23,6 +23,47 @@ describe('pcg', () => {
       sum += rand01(v);
     }
     expect(sum / 100_000).toBeCloseTo(0.5, 2);
+  });
+});
+
+describe('hash3 and random streams', () => {
+  it('does not collide on swapped (seed, frame) pairs like the old XOR mixing did', () => {
+    // Old scheme: pcg(frame ^ seed) gave seed 1 / frame 2 the same numbers as seed 2 / frame 1.
+    const k1 = streamKey(1, STREAM.move);
+    const k2 = streamKey(2, STREAM.move);
+    let same = 0;
+    for (let i = 0; i < 1000; i++) if (hash3(i, 2, k1) === hash3(i, 1, k2)) same++;
+    expect(same).toBe(0);
+  });
+
+  it('gives uncorrelated draws for different seeds, even with a frame shift', () => {
+    const corr = (shift: number) => {
+      const k1 = streamKey(1, STREAM.move);
+      const k2 = streamKey(2, STREAM.move);
+      let sxy = 0, sx = 0, sy = 0, sxx = 0, syy = 0;
+      const n = 50_000;
+      for (let t = 0; t < n; t++) {
+        const i = t % 500;
+        const f = Math.floor(t / 500);
+        const x = rand01(hash3(i, f + shift, k1));
+        const y = rand01(hash3(i, f, k2));
+        sxy += x * y; sx += x; sy += y; sxx += x * x; syy += y * y;
+      }
+      const cov = sxy / n - (sx / n) * (sy / n);
+      return cov / Math.sqrt((sxx / n - (sx / n) ** 2) * (syy / n - (sy / n) ** 2));
+    };
+    for (const shift of [0, 1, 3]) expect(Math.abs(corr(shift))).toBeLessThan(0.02);
+  });
+
+  it('keeps streams of one seed apart', () => {
+    const keys = Object.values(STREAM).map((s) => streamKey(1, s));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('is roughly uniform', () => {
+    const bins = new Array(16).fill(0);
+    for (let i = 0; i < 64_000; i++) bins[Math.floor(rand01(hash3(i, i >> 7, 99)) * 16)]++;
+    for (const b of bins) expect(Math.abs(b - 4000)).toBeLessThan(300);
   });
 });
 

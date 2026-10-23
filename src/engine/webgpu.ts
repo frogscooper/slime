@@ -1,4 +1,5 @@
 import { paintDisc } from './cpu';
+import { STREAM, streamKey } from './rng';
 import { toMask } from './obstacles';
 import { AGENT_BYTES, initialFreeList, occupancyCounts, padAgents, spawnAgents } from './spawn';
 import {
@@ -290,7 +291,7 @@ export class WebGpuEngine implements SlimeEngine {
     f[9] = 1 - p.decay;
     f[10] = p.diffuse;
     u[11] = this.wrap ? 1 : 0;
-    u[12] = this.seed;
+    u[12] = streamKey(this.seed, STREAM.move);
     f[13] = p.gain;
     u[14] = MAX_TRAIL * FIXED_SCALE;
     u[15] = (this.exclusion ? 1 : 0) | (this.trackOcc ? 2 : 0);
@@ -316,7 +317,7 @@ export class WebGpuEngine implements SlimeEngine {
     u[2] = this.wrap ? 1 : 0;
     u[3] = this.capacity;
     u[4] = this._frame;
-    u[5] = this.seed;
+    u[5] = streamKey(this.seed, STREAM.birth);
     u[6] = pop.gw >> 1;
     i[7] = pop.gmin;
     i[8] = pop.gmax;

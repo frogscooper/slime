@@ -1,7 +1,7 @@
 import { paintDisc } from './cpu';
 import { toMask } from './obstacles';
 import { rampShader } from './ramp';
-import { PCG_GLSL } from './rng';
+import { PCG_GLSL, STREAM, streamKey } from './rng';
 import { spawnAgents } from './spawn';
 import {
   clampRegion,
@@ -72,7 +72,8 @@ void main() {
   vec4 a = texelFetch(uAgents, t, 0);
   if (i >= uCount) { o = a; return; }
   float species = a.w < 0.0 ? -a.w - 1.0 : a.w;
-  uint h = pcg(uint(i) ^ pcg(uFrame ^ uSeed));
+  // uSeed holds the movement stream key (streamKey(seed, STREAM.move)), computed on the host.
+  uint h = hash3(uint(i), uFrame, uSeed);
 
   float f = sense(a.xy, a.z);
   float l = sense(a.xy, a.z + uSA);
@@ -433,7 +434,7 @@ export class WebGl2Engine implements SlimeEngine {
       gl.uniform1i(u.u('uAgentW'), this.agentW);
       gl.uniform1i(u.u('uCount'), this.agentCount);
       gl.uniform1ui(u.u('uFrame'), this._frame >>> 0);
-      gl.uniform1ui(u.u('uSeed'), this.seed);
+      gl.uniform1ui(u.u('uSeed'), streamKey(this.seed, STREAM.move));
       gl.uniform1f(u.u('uSA'), p.SA * DEG);
       gl.uniform1f(u.u('uSD'), p.SD);
       gl.uniform1f(u.u('uRA'), p.RA * DEG);

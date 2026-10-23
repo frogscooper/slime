@@ -1,6 +1,6 @@
 import { toMask } from './obstacles';
 import { FOOD_RGB, ramp, WALL_RGB } from './ramp';
-import { pcg, rand01 } from './rng';
+import { hash3, pcg, rand01, STREAM, streamKey } from './rng';
 import { initialFreeList, occupancyCounts, padAgents, spawnAgents } from './spawn';
 import {
   clampRegion,
@@ -29,8 +29,6 @@ type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export const DIRS8: readonly [number, number][] = [
   [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1],
 ];
-/** Salt for the birth hash, so it is independent of the movement hash. */
-export const BIRTH_SALT = 0x6d2b79f5;
 
 /**
  * Deterministic reference implementation. Same seed and params give bit-identical results on
@@ -235,14 +233,14 @@ export class CpuEngine implements SlimeEngine {
 
     if (pop.gf > 0 && next % pop.gf === 0) {
       markWindow(pop.gw >> 1, pop.gmin, pop.gmax, true);
-      const frameHash = pcg((this._frame ^ this.seed ^ BIRTH_SALT) >>> 0);
+      const key = streamKey(this.seed, STREAM.birth);
       const childCell: number[] = [];
       const childAngle: number[] = [];
       for (let i = 0; i < cap; i++) {
         if (!mark[i]) continue;
         const o = i * 4;
         const c = this.cellOf(f[o], f[o + 1]);
-        let h = pcg((i ^ frameHash) >>> 0);
+        let h = hash3(i, this._frame, key);
         const start = h % 8;
         for (let k = 0; k < 8; k++) {
           const nc = this.neighbourCell(c, (start + k) % 8);
@@ -299,7 +297,7 @@ export class CpuEngine implements SlimeEngine {
     const sd = p.SD;
     const st = p.step;
     const dep = Math.round(p.deposit * FIXED_SCALE) >>> 0;
-    const frameHash = pcg((this._frame ^ this.seed) >>> 0);
+    const key = streamKey(this.seed, STREAM.move);
 
     for (let i = 0; i < N; i++) {
       const o = i * 4;
@@ -310,7 +308,7 @@ export class CpuEngine implements SlimeEngine {
       const x = f[o];
       const y = f[o + 1];
       let ang = f[o + 2];
-      let h = pcg((i ^ frameHash) >>> 0);
+      let h = hash3(i, this._frame, key);
 
       const F = this.sense(x, y, ang, sd);
       const L = this.sense(x, y, ang + sa, sd);

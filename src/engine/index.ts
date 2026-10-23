@@ -8,7 +8,7 @@ export { CpuEngine } from './cpu';
 export { WebGpuEngine, getSharedDevice } from './webgpu';
 export { WebGl2Engine } from './webgl2';
 export { makeMaze, toMask, type Maze } from './obstacles';
-export { pcg, rand01 } from './rng';
+export { hash3, pcg, rand01, STREAM, streamKey } from './rng';
 
 export interface CreateOptions extends EngineOptions {
   /** Backend to use, or 'auto' to try WebGPU, then WebGL2, then CPU. */

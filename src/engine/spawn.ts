@@ -1,4 +1,4 @@
-import { pcg, rand01 } from './rng';
+import { hash3, pcg, rand01, STREAM, streamKey } from './rng';
 import { DEAD, TAU, type Spawn } from './types';
 
 /** Bytes per agent: {pos: vec2<f32>, angle: f32, species: u32}. */
@@ -23,11 +23,11 @@ export function spawnAgents(
   const cx = w / 2;
   const cy = h / 2;
   const R = Math.min(w, h) * 0.3;
-  const base = pcg((seed ^ 0x9e3779b9) >>> 0);
+  const key = streamKey(seed, STREAM.spawn);
   const taken = exclusive ? new Uint8Array(w * h) : null;
 
   for (let i = 0; i < n; i++) {
-    let hsh = pcg((i ^ base) >>> 0);
+    let hsh = hash3(i, 0, key);
     let x = 0;
     let y = 0;
     let a = 0;

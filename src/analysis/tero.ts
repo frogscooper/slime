@@ -1,4 +1,4 @@
-import { pcg, rand01 } from '../engine/rng';
+import { hash3, pcg, rand01, STREAM, streamKey } from '../engine/rng';
 import type { FlowGraph } from './flow';
 
 /**
@@ -79,7 +79,7 @@ export class TeroSolver {
     const m = graph.a.length;
     const n = graph.n;
     this.D = new Float64Array(m);
-    let h = pcg(this.seed);
+    let h = hash3(0, 0, streamKey(this.seed, STREAM.tero));
     const D0 = opts.D0 ?? 1;
     // Tiny noise breaks the symmetry between equal-length routes.
     for (let e = 0; e < m; e++) this.D[e] = D0 * (1 + 0.01 * (rand01((h = pcg(h))) - 0.5));
@@ -172,7 +172,7 @@ export class TeroSolver {
     for (let k = 0; k < n; k++) {
       const src =
         this.mode === 'random-source'
-          ? T[Math.floor(rand01(pcg((this.iteration ^ this.seed) >>> 0)) * T.length)]
+          ? T[Math.floor(rand01(hash3(this.iteration, 1, streamKey(this.seed, STREAM.tero))) * T.length)]
           : T[0];
       this.bvec.fill(0);
       this.bvec[src] = this.I0;
