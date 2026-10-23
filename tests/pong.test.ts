@@ -66,5 +66,5 @@ describe('PongEnv', () => {
     expect(intercept).toBeGreaterThan(0.7);
     expect(intercept).toBeGreaterThan(score('follow') + 0.3);
     expect(intercept).toBeGreaterThan(score('center') + 0.3);
-  });
+  }, 30_000); // nine games; slow when other work is using the CPU
 });

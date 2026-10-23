@@ -12,9 +12,14 @@
     "batch": "tsx scripts/batch.ts",
     "stat-report": "tsx scripts/stat-report.ts",
     "pong-eval": "tsx scripts/pong-eval.ts",
-    "tracking": "tsx scripts/tracking.ts"
+    "tracking": "tsx scripts/tracking.ts",
+    "policy-parity": "tsx scripts/policy-parity.ts",
+    "showcase": "vite --config vite.showcase.config.ts",
+    "build:showcase": "vite build --config vite.showcase.config.ts"
   },
   "devDependencies": {
+    "@fontsource-variable/anybody": "^5.3.0",
+    "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "@types/node": "^26.6.5",
     "@webgpu/types": "^0.1.74",
     "tsx": "^4.23.15",

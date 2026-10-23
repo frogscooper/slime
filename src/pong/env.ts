@@ -39,6 +39,8 @@ export interface PongConfig {
    * of the task, leaving only control of the slime, so it shows which part is hard to learn.
    */
   obsIntercept: boolean;
+  /** Observe the last `obsStack` frames, oldest first, so a feed-forward policy can see motion and lag. */
+  obsStack: number;
   params: Partial<SlimeParams>;
 }
 
@@ -59,6 +61,7 @@ export const DEFAULT_PONG: PongConfig = {
   warmupSteps: 600,
   shaping: 0,
   obsIntercept: false,
+  obsStack: 1,
   params: { SA: 22.5, RA: 45, SD: 5, step: 1, deposit: 5, decay: 0.1, diffuse: 1, diffuseWindow: 3 },
 };
 
@@ -100,13 +103,18 @@ export class PongEnv {
   misses = 0;
   private seed = 1;
   private serves = 0;
+  private history: number[][] = [];
 
   constructor(cfg: Partial<PongConfig> = {}) {
     this.cfg = { ...DEFAULT_PONG, ...cfg, params: { ...DEFAULT_PONG.params, ...cfg.params } };
   }
 
-  get obsSize() {
+  /** Size of one observation frame. */
+  get frameSize() {
     return 7 + this.cfg.obsBins + (this.cfg.obsIntercept ? 2 : 0);
+  }
+  get obsSize() {
+    return this.frameSize * Math.max(1, this.cfg.obsStack);
   }
   get nActions() {
     return this.cfg.foodBins;
@@ -146,6 +154,8 @@ export class PongEnv {
     this.engine.step(c.warmupSteps);
     this.paddleY = this.readPaddle();
     this.serve();
+    const f = this.frame();
+    this.history = Array.from({ length: Math.max(1, c.obsStack) }, () => f);
     return this.observation();
   }
 
@@ -227,6 +237,8 @@ export class PongEnv {
     }
     if (c.shaping) reward -= (c.shaping * Math.abs(this.paddleY - this.ball.y)) / c.height;
     this.tick++;
+    this.history.push(this.frame());
+    if (this.history.length > Math.max(1, c.obsStack)) this.history.shift();
     return {
       obs: this.observation(),
       reward,
@@ -252,7 +264,13 @@ export class PongEnv {
     return m <= H ? m : 2 * H - m;
   }
 
+  /** The current observation: the stacked frames, oldest first. */
   observation(): number[] {
+    return this.history.flat();
+  }
+
+  /** One observation frame of the current state. */
+  frame(): number[] {
     const c = this.cfg;
     const rows = this.engine.readAgentRowsSync();
     const bins = new Array(c.obsBins).fill(0);
