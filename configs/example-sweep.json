@@ -1,0 +1,15 @@
+{
+  "name": "example-sweep",
+  "base": {
+    "width": 160,
+    "height": 160,
+    "density": 0.15,
+    "steps": 1500,
+    "exclusion": true,
+    "params": { "SA": 22.5, "RA": 45, "SD": 9, "deposit": 5, "decay": 0.1 },
+    "snapshots": [500, 1000],
+    "stats": { "sensitivity": [0.8, 1, 1.25] }
+  },
+  "sweep": { "SA": [22.5, 45], "SD": [5, 9, 15] },
+  "seeds": 3
+}

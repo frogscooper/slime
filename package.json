@@ -8,10 +8,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "batch": "tsx scripts/batch.ts"
   },
   "devDependencies": {
+    "@types/node": "^26.6.5",
     "@webgpu/types": "^0.1.74",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
