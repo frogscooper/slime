@@ -1,17 +1,19 @@
 import { rampShader } from './ramp';
 import { PCG_WGSL } from './rng';
-import { DEAD, FIXED_SCALE } from './types';
+import { DEAD, FIXED_SCALE, MOVED } from './types';
 
-/** 64-byte uniform block shared by every pass. Keep in sync with WebGpuEngine.writeParams. */
+/** 80-byte uniform block shared by every pass. Keep in sync with WebGpuEngine.writeParams. */
 const PARAMS = /* wgsl */ `
 struct Params {
   width: u32, height: u32, agentCount: u32, frame: u32,
   sa: f32, sd: f32, ra: f32, stepLen: f32,
   deposit: u32, keep: f32, diffuse: f32, wrap: u32,
   seed: u32, gain: f32, maxTrail: u32, flags: u32,
+  diffuseR: u32, _p0: u32, _p1: u32, _p2: u32,
 };
 // flags: bit 0 = exclusion, bit 1 = keep occupancy counts (exclusion or adaptive population).
 const DEAD: u32 = ${DEAD}u;
+const MOVED: u32 = ${MOVED}u;
 const SCALE: f32 = ${FIXED_SCALE}.0;
 const TAU: f32 = 6.283185307179586;
 `;
@@ -23,9 +25,13 @@ struct Agent { pos: vec2<f32>, angle: f32, species: u32 };
 
 @group(0) @binding(0) var<uniform> P: Params;
 @group(0) @binding(1) var<storage, read_write> agents: array<Agent>;
-@group(0) @binding(2) var<storage, read_write> trail: array<atomic<u32>>;
+// Agents sense the trail as it was at the start of the step and deposit into a separate,
+// per-step buffer that the diffuse pass adds in. That matches the CPU (and Jones's scheduler):
+// no agent sees a deposit from the same step, and integer atomic adds don't depend on order.
+@group(0) @binding(2) var<storage, read> trail: array<u32>;
 @group(0) @binding(3) var<storage, read> walls: array<u32>;
 @group(0) @binding(4) var<storage, read_write> occ: array<atomic<u32>>;
+@group(0) @binding(5) var<storage, read_write> dep: array<atomic<u32>>;
 
 fn wrapPos(p: vec2<f32>) -> vec2<f32> {
   let size = vec2<f32>(f32(P.width), f32(P.height));
@@ -47,7 +53,7 @@ fn cellOf(p: vec2<f32>) -> i32 {
 fn sense(p: vec2<f32>, a: f32) -> u32 {
   let c = cellOf(p + P.sd * vec2<f32>(cos(a), sin(a)));
   if (c < 0 || walls[c] != 0u) { return 0u; }
-  return atomicLoad(&trail[c]);
+  return trail[c];
 }
 
 @compute @workgroup_size(256)
@@ -98,8 +104,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   if (moved) {
     a.pos = np;
-    atomicAdd(&trail[c], P.deposit);
+    a.species = a.species | MOVED;
+    atomicAdd(&dep[c], P.deposit);
   } else {
+    a.species = a.species & ~MOVED;
     ang = rand01(h) * TAU;
   }
   a.angle = ang - TAU * floor(ang / TAU);
@@ -114,6 +122,10 @@ ${PARAMS}
 @group(0) @binding(2) var<storage, read_write> dst: array<u32>;
 @group(0) @binding(3) var<storage, read> walls: array<u32>;
 @group(0) @binding(4) var<storage, read> food: array<f32>;
+@group(0) @binding(5) var<storage, read> dep: array<u32>;
+
+// Trail plus this step's deposits: the value the CPU has after applying deposits.
+fn value(j: u32) -> f32 { return f32(src[j] + dep[j]); }
 
 @compute @workgroup_size(16, 16)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -122,27 +134,29 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (walls[idx] != 0u) { dst[idx] = 0u; return; }
   let W = i32(P.width);
   let H = i32(P.height);
+  let r = i32(P.diffuseR);
   var sum = 0.0;
   var n = 0.0;
-  for (var dy = -1; dy <= 1; dy++) {
-    for (var dx = -1; dx <= 1; dx++) {
+  for (var dy = -r; dy <= r; dy++) {
+    for (var dx = -r; dx <= r; dx++) {
       var x = i32(gid.x) + dx;
       var y = i32(gid.y) + dy;
       if (P.wrap != 0u) {
-        x = (x + W) % W;
-        y = (y + H) % H;
+        x = ((x % W) + W) % W;
+        y = ((y % H) + H) % H;
       } else if (x < 0 || y < 0 || x >= W || y >= H) {
+        n += 1.0; // absorbing edge: off-map cells count as zero
         continue;
       }
       let j = u32(y) * P.width + u32(x);
       if (walls[j] != 0u) { continue; }
-      sum += f32(src[j]);
+      sum += value(j);
       n += 1.0;
     }
   }
-  let c = f32(src[idx]);
+  let c = value(idx);
   let v = mix(c, sum / n, P.diffuse) * P.keep + food[idx] * SCALE;
-  dst[idx] = u32(min(v, f32(P.maxTrail)) + 0.5);
+  dst[idx] = u32(clamp(v, 0.0, f32(P.maxTrail)) + 0.5);
 }
 `;
 
@@ -207,6 +221,7 @@ fn fs(i: VOut) -> @location(0) vec4<f32> {
 export const POPULATION_WGSL = /* wgsl */ `
 ${PCG_WGSL}
 const DEAD: u32 = ${DEAD}u;
+const MOVED: u32 = ${MOVED}u;
 const TAU: f32 = 6.283185307179586;
 
 struct Pop {
@@ -294,7 +309,10 @@ fn deathApply(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 @compute @workgroup_size(256)
 fn birthMark(@builtin(global_invocation_id) gid: vec3<u32>) {
-  if (gid.x < Q.capacity) { mark[gid.x] = markWindow(gid.x, Q.gr, Q.gmin, Q.gmax, true); }
+  if (gid.x >= Q.capacity) { return; }
+  // Only agents that moved forward successfully on this step may divide.
+  if ((agents[gid.x].species & MOVED) == 0u) { mark[gid.x] = 0u; return; }
+  mark[gid.x] = markWindow(gid.x, Q.gr, Q.gmin, Q.gmax, true);
 }
 
 @compute @workgroup_size(256)

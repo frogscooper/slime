@@ -207,8 +207,8 @@ describe('CpuEngine adaptive population', () => {
   it('stops growing at the local density limit', () => {
     const e = new CpuEngine(base);
     e.step(1500);
-    // Growth needs <= gmax (10) agents in a 9x9 window, so density settles near 10/81.
-    expect(e.population / (64 * 64)).toBeLessThan(0.2);
+    // Growth needs <= gmax (15) agents in a 9x9 window, so density settles not far above 15/81.
+    expect(e.population / (64 * 64)).toBeLessThan(0.3);
   });
 
   it('keeps occupancy exact over long runs (float32 wrap rounding regression)', () => {
@@ -265,5 +265,77 @@ describe('CpuEngine adaptive population', () => {
     e.step(200);
     const { c } = recount(e);
     for (let i = 0; i < c.length; i++) if (maze.mask[i]) expect(c[i]).toBe(0);
+  });
+});
+
+describe('Jones fidelity rules', () => {
+  it('lets only agents that just moved divide', () => {
+    // Dense packing with exclusion blocks many moves, so the condition actually bites.
+    const e = new CpuEngine({
+      width: 64, height: 64, agents: 2000, seed: 3, spawn: 'random', exclusion: true,
+      population: { gf: 1, gmax: 1e6, sf: 0 },
+    });
+    for (let k = 0; k < 5; k++) {
+      const before = e.population;
+      e.step(1);
+      const words = new Uint32Array(e.agents.buffer);
+      let moved = 0;
+      for (let i = 0; i < e.capacity; i++) if (!(words[i * 4 + 3] & 0x80000000) && words[i * 4 + 3] & 0x40000000) moved++;
+      const births = e.population - before;
+      expect(births).toBeLessThanOrEqual(moved);
+      expect(moved).toBeLessThan(before);
+    }
+  });
+
+  it('does not favour low agent indices when resolving exclusion conflicts', () => {
+    const N = 2500;
+    const e = new CpuEngine({ width: 64, height: 64, agents: N, seed: 8, spawn: 'random', exclusion: true });
+    const moves = new Float64Array(N);
+    for (let k = 0; k < 150; k++) {
+      e.step(1);
+      const words = new Uint32Array(e.agents.buffer);
+      for (let i = 0; i < N; i++) if (words[i * 4 + 3] & 0x40000000) moves[i]++;
+    }
+    let lo = 0, hi = 0;
+    for (let i = 0; i < N / 2; i++) lo += moves[i];
+    for (let i = N / 2; i < N; i++) hi += moves[i];
+    expect(Math.abs(lo - hi) / (lo + hi)).toBeLessThan(0.02);
+  });
+
+  it('absorbs trail at fixed edges and conserves it on a torus', () => {
+    const run = (wrap: boolean, window: number) => {
+      const e = new CpuEngine({ width: 32, height: 32, agents: 0, wrap, params: { decay: 0, diffuseWindow: window } });
+      e.addFood(1, 1, 100, 0);
+      e.step(1);
+      e.clearFood();
+      const start = e.readMassSync().total;
+      e.step(30);
+      return e.readMassSync().total / start;
+    };
+    // Fixed-point rounding as the blob thins out costs a fraction of a percent.
+    expect(run(true, 3)).toBeCloseTo(1, 2);
+    expect(run(true, 5)).toBeCloseTo(1, 2);
+    expect(run(false, 3)).toBeLessThan(0.95);
+  });
+
+  it('spreads faster with a wider diffusion window', () => {
+    const spread = (window: number) => {
+      const e = new CpuEngine({ width: 41, height: 41, agents: 0, params: { decay: 0, diffuseWindow: window } });
+      e.addFood(20.5, 20.5, 100, 0);
+      e.step(1);
+      e.clearFood();
+      e.step(3);
+      return e.readMassSync({ x: 20, y: 20, w: 1, h: 1 }).total;
+    };
+    expect(spread(5)).toBeLessThan(spread(3));
+  });
+
+  it('clamps repellent (negative) food at zero instead of wrapping', () => {
+    const e = new CpuEngine({ width: 32, height: 32, agents: 200, seed: 1, spawn: 'random' });
+    e.addFood(16, 16, -50, 3);
+    e.step(20);
+    const t = e.readTrailSync();
+    expect(Math.max(...t)).toBeLessThan(1e4);
+    expect(t[16 * 32 + 16]).toBe(0);
   });
 });

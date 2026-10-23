@@ -12,29 +12,35 @@ export interface SlimeParams {
   deposit: number;
   /** Fraction of trail removed per step (trail *= 1 - decay). */
   decay: number;
-  /** Blend between the cell and its 3x3 mean (0 = no diffusion, 1 = full mean filter). */
+  /** Blend between the cell and its window mean (0 = no diffusion, 1 = full mean filter). */
   diffuse: number;
+  /** Mean-filter window size, odd (Jones's Dw: 3, sometimes 5). */
+  diffuseWindow: number;
   /** Render only: brightness = 1 - exp(-trail * gain). */
   gain: number;
 }
 
+/** Defaults follow Jones (2011): SA 22.5, RA 45, SO 9; deposit 5 and damping 0.1 as in Jones et al. (2015). */
 export const DEFAULT_PARAMS: SlimeParams = {
-  SA: 45,
+  SA: 22.5,
   SD: 9,
   RA: 45,
   step: 1,
   deposit: 5,
   decay: 0.1,
   diffuse: 1,
+  diffuseWindow: 3,
   gain: 0.06,
 };
 
 /**
- * Adaptive population (Jones's growth and shrinkage rules). Every `gf` steps, each live agent counts
- * the agents in the gw x gw window around it (itself included). If the count is within [gmin, gmax]
- * and one of its 8 neighbouring cells is empty, a child is created there with a random heading.
- * Every `sf` steps, an agent whose count in the sw x sw window is outside [smin, smax] is removed.
- * Defaults are the values commonly quoted from Jones's papers; check them against the paper you cite.
+ * Adaptive population, after Jones, Mayne & Adamatzky (2015, arXiv:1511.05862, section 7.5).
+ * Every `gf` steps, each live agent that moved forward successfully on that step counts the agents
+ * in the gw x gw window around it (itself included). If the count is within [gmin, gmax] and one
+ * of its 8 neighbouring cells is empty, a child is created in a random empty one, with a random
+ * heading. Every `sf` steps, an agent whose count in the sw x sw window is outside [smin, smax]
+ * is removed. Defaults are the paper's Table 1, Fig. 5 column; other experiments there use
+ * gmax 20-30 and sw 9 / smax 80.
  */
 export interface PopulationParams {
   gw: number;
@@ -50,12 +56,12 @@ export interface PopulationParams {
 export const DEFAULT_POPULATION: PopulationParams = {
   gw: 9,
   gmin: 0,
-  gmax: 10,
-  gf: 5,
+  gmax: 15,
+  gf: 3,
   sw: 5,
   smin: 0,
   smax: 24,
-  sf: 5,
+  sf: 3,
 };
 
 export type Spawn = 'random' | 'disc' | 'center';
@@ -88,6 +94,18 @@ export interface EngineOptions {
 
 /** Bit set in an agent's species word when its slot is empty. */
 export const DEAD = 0x80000000;
+/** Bit set in an agent's species word when it moved forward on the latest step (growth needs it). */
+export const MOVED = 0x40000000;
+
+/**
+ * Jones's standard setup (2011, Fig. 3): SA 22.5, RA 45, SO 9, one particle per site, and a
+ * population of 15% of the lattice. Spread it into EngineOptions and set `agents` from `density`.
+ */
+export const JONES_2011 = {
+  params: { SA: 22.5, RA: 45, SD: 9, step: 1, deposit: 5, decay: 0.1, diffuse: 1, diffuseWindow: 3 },
+  exclusion: true,
+  density: 0.15,
+} as const;
 
 export function resolveCapacity(opts: EngineOptions): number {
   if (!opts.population) return opts.agents | 0;

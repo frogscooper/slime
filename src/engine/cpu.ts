@@ -6,6 +6,7 @@ import {
   clampRegion,
   DEAD,
   DEFAULT_PARAMS,
+  MOVED,
   DEG,
   FIXED_SCALE,
   MAX_TRAIL,
@@ -34,9 +35,14 @@ export const DIRS8: readonly [number, number][] = [
  * Deterministic reference implementation. Same seed and params give bit-identical results on
  * any JS engine, so use it to validate results and as the last-resort fallback.
  *
- * Each step is synchronous: every agent senses the trail as it was at the start of the step,
- * then all deposits are applied, then diffuse + decay. The trail uses the same u32 fixed-point
- * representation as the WebGPU backend. Runs headless when no canvas is given.
+ * Each step follows Jones's scheduler: every agent senses the trail as it was at the start of the
+ * step and moves, then all deposits are applied, then diffuse + decay. With exclusion, agents move
+ * in a fresh random order each step (as in Jones 2011), so no agent index is favoured in conflicts.
+ * The trail uses the same u32 fixed-point representation as the WebGPU backend. Runs headless
+ * when no canvas is given.
+ *
+ * Map edges (when not wrapping) absorb trail during diffusion, as in Jones's fixed boundaries:
+ * off-map neighbours count as zero. Walls reflect: they are left out of the mean.
  *
  * With adaptive population, deaths then births run after diffusion on the steps the rules say.
  * Each is synchronous like movement: window counts are taken for every agent first, then acted on.
@@ -67,6 +73,8 @@ export class CpuEngine implements SlimeEngine {
   private freeCount = 0;
   private live = 0;
   private mark: Uint8Array;
+  /** Per-step random update order (exclusion only). */
+  private order: Uint32Array;
   private trail: Uint32Array;
   private scratch: Uint32Array;
   private depositCell: Int32Array;
@@ -99,6 +107,7 @@ export class CpuEngine implements SlimeEngine {
     this.occ = new Uint32Array(0);
     this.free = new Uint32Array(0);
     this.mark = new Uint8Array(this.pop ? this.capacity : 0);
+    this.order = new Uint32Array(this.exclusion ? this.capacity : 0);
     this.respawn();
     if (canvas) {
       this.ctx = canvas.getContext('2d') as Ctx2D | null;
@@ -209,18 +218,19 @@ export class CpuEngine implements SlimeEngine {
     const { capacity: cap, agents: f, words: u, occ, width: W, mark } = this;
     const next = this._frame + 1;
     // Snapshot: flag every live agent whose window count is inside (or outside) [lo, hi].
-    const markWindow = (r: number, lo: number, hi: number, inside: boolean) => {
+    const markWindow = (r: number, lo: number, hi: number, inside: boolean, needMoved: boolean) => {
       for (let i = 0; i < cap; i++) {
         const o = i * 4;
         mark[i] = 0;
         if (u[o + 3] & DEAD) continue;
+        if (needMoved && !(u[o + 3] & MOVED)) continue;
         const n = this.windowCount(this.cellOf(f[o], f[o + 1]), r);
         if ((n >= lo && n <= hi) === inside) mark[i] = 1;
       }
     };
 
     if (pop.sf > 0 && next % pop.sf === 0) {
-      markWindow(pop.sw >> 1, pop.smin, pop.smax, false);
+      markWindow(pop.sw >> 1, pop.smin, pop.smax, false, false);
       for (let i = 0; i < cap; i++) {
         if (!mark[i]) continue;
         const o = i * 4;
@@ -232,7 +242,8 @@ export class CpuEngine implements SlimeEngine {
     }
 
     if (pop.gf > 0 && next % pop.gf === 0) {
-      markWindow(pop.gw >> 1, pop.gmin, pop.gmax, true);
+      // Only agents that moved forward successfully on this step may divide.
+      markWindow(pop.gw >> 1, pop.gmin, pop.gmax, true, true);
       const key = streamKey(this.seed, STREAM.birth);
       const childCell: number[] = [];
       const childAngle: number[] = [];
@@ -299,7 +310,22 @@ export class CpuEngine implements SlimeEngine {
     const dep = Math.round(p.deposit * FIXED_SCALE) >>> 0;
     const key = streamKey(this.seed, STREAM.move);
 
-    for (let i = 0; i < N; i++) {
+    // Movement only interacts through exclusion, so only then does the update order matter.
+    // Fisher-Yates shuffle keyed on (frame, seed), so it stays deterministic.
+    const order = exclusion ? this.order : null;
+    if (order) {
+      const okey = streamKey(this.seed, STREAM.order);
+      for (let k = 0; k < N; k++) order[k] = k;
+      for (let k = N - 1; k > 0; k--) {
+        const j = Math.floor(rand01(hash3(k, this._frame, okey)) * (k + 1));
+        const t = order[k];
+        order[k] = order[j];
+        order[j] = t;
+      }
+    }
+
+    for (let t = 0; t < N; t++) {
+      const i = order ? order[t] : t;
       const o = i * 4;
       if (u[o + 3] & DEAD) {
         depositCell[i] = -1;
@@ -337,13 +363,14 @@ export class CpuEngine implements SlimeEngine {
       const here = this.cellOf(x, y);
       const c = this.cellOf(nx, ny);
       const inWall = here >= 0 && walls[here] !== 0;
-      // Exclusion is resolved in agent-index order, so the CPU result stays deterministic.
       const blocked =
         c < 0 || (walls[c] !== 0 && !inWall) || (exclusion && c !== here && occ[c] !== 0);
       if (blocked) {
         ang = rand01(h) * TAU;
         depositCell[i] = -1;
+        u[o + 3] &= ~MOVED;
       } else {
+        u[o + 3] |= MOVED;
         if (trackOcc && c !== here) {
           occ[c]++;
           occ[here]--;
@@ -367,6 +394,7 @@ export class CpuEngine implements SlimeEngine {
     const dst = this.scratch;
     const keep = 1 - this._params.decay;
     const mixK = this._params.diffuse;
+    const r = Math.max(0, Math.floor(this._params.diffuseWindow / 2));
     const maxT = MAX_TRAIL * FIXED_SCALE;
 
     for (let y = 0; y < H; y++) {
@@ -378,14 +406,20 @@ export class CpuEngine implements SlimeEngine {
         }
         let sum = 0;
         let n = 0;
-        for (let dy = -1; dy <= 1; dy++) {
+        for (let dy = -r; dy <= r; dy++) {
           let yy = y + dy;
-          if (wrap) yy = (yy + H) % H;
-          else if (yy < 0 || yy >= H) continue;
-          for (let dx = -1; dx <= 1; dx++) {
+          if (wrap) yy = (((yy % H) + H) % H);
+          else if (yy < 0 || yy >= H) {
+            n += 2 * r + 1; // absorbing edge: off-map cells count as zero
+            continue;
+          }
+          for (let dx = -r; dx <= r; dx++) {
             let xx = x + dx;
-            if (wrap) xx = (xx + W) % W;
-            else if (xx < 0 || xx >= W) continue;
+            if (wrap) xx = (((xx % W) + W) % W);
+            else if (xx < 0 || xx >= W) {
+              n++;
+              continue;
+            }
             const j = yy * W + xx;
             if (walls[j] !== 0) continue;
             sum += src[j];
@@ -394,7 +428,8 @@ export class CpuEngine implements SlimeEngine {
         }
         const c = src[idx];
         const v = (c + (sum / n - c) * mixK) * keep + food[idx] * FIXED_SCALE;
-        dst[idx] = Math.floor(Math.min(v, maxT) + 0.5);
+        // Clamped at 0: the unsigned trail can't hold negative (repellent) values.
+        dst[idx] = Math.floor(Math.min(Math.max(v, 0), maxT) + 0.5);
       }
     }
     this.trail = dst;

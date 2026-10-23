@@ -43,6 +43,7 @@ export const STREAM = {
   birth: 0x6d2b79f5,
   spawn: 0x9e3779b9,
   tero: 0x85ebca6b,
+  order: 0xc2b2ae35,
 } as const;
 
 export function streamKey(seed: number, stream: number): number {

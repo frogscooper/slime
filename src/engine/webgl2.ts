@@ -131,17 +131,21 @@ ${CELL_GLSL}
 uniform sampler2D uTrail;
 uniform sampler2D uFood;
 uniform float uKeep, uDiffuse, uMax;
+uniform int uRadius;
 out vec4 o;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   if (isWall(p)) { o = vec4(0.0); return; }
   float sum = 0.0;
   float n = 0.0;
-  for (int dy = -1; dy <= 1; dy++) {
-    for (int dx = -1; dx <= 1; dx++) {
+  for (int dy = -uRadius; dy <= uRadius; dy++) {
+    for (int dx = -uRadius; dx <= uRadius; dx++) {
       ivec2 q = p + ivec2(dx, dy);
-      if (uWrap) q = (q + uSize) % uSize;
-      else if (q.x < 0 || q.y < 0 || q.x >= uSize.x || q.y >= uSize.y) continue;
+      if (uWrap) q = ((q % uSize) + uSize) % uSize;
+      else if (q.x < 0 || q.y < 0 || q.x >= uSize.x || q.y >= uSize.y) {
+        n += 1.0; // absorbing edge: off-map cells count as zero
+        continue;
+      }
       if (isWall(q)) continue;
       sum += texelFetch(uTrail, q, 0).r;
       n += 1.0;
@@ -149,7 +153,7 @@ void main() {
   }
   float c = texelFetch(uTrail, p, 0).r;
   float v = mix(c, sum / n, uDiffuse) * uKeep + texelFetch(uFood, p, 0).r;
-  o = vec4(min(v, uMax), 0.0, 0.0, 1.0);
+  o = vec4(clamp(v, 0.0, uMax), 0.0, 0.0, 1.0);
 }`;
 
 const RENDER_FS = `${HEADER}
@@ -466,6 +470,7 @@ export class WebGl2Engine implements SlimeEngine {
       gl.uniform1f(f.u('uKeep'), 1 - p.decay);
       gl.uniform1f(f.u('uDiffuse'), p.diffuse);
       gl.uniform1f(f.u('uMax'), MAX_TRAIL);
+      gl.uniform1i(f.u('uRadius'), Math.max(0, Math.floor(p.diffuseWindow / 2)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       this.tc ^= 1;
       this._frame++;

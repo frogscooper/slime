@@ -136,9 +136,11 @@ function renderPipeline(device: GPUDevice, format: GPUTextureFormat): GPURenderP
 }
 
 /**
- * WebGPU backend. Per step: agent pass (sense, turn, move, atomic deposit into the current
- * trail buffer), then diffuse + decay + food into the other buffer, then swap.
- * Atomic ordering makes runs non-bit-identical; use CpuEngine for exact reproduction.
+ * WebGPU backend. Per step: agent pass (sense the current trail, turn, move, atomic deposit into
+ * a per-step deposit buffer), then diffuse (trail + deposits) + decay + food into the other trail
+ * buffer, then swap. Same step semantics as the CPU; runs still differ slightly from it because
+ * of f32 maths and the order in which exclusion and birth conflicts resolve. Use CpuEngine for
+ * exact reproduction.
  * With adaptive population, the death/birth/commit/finalize passes follow on the steps the rules say.
  */
 export class WebGpuEngine implements SlimeEngine {
@@ -171,10 +173,12 @@ export class WebGpuEngine implements SlimeEngine {
   private wallBuf: GPUBuffer;
   private foodBuf: GPUBuffer;
   private occBuf: GPUBuffer;
+  /** This step's deposits, cleared before every agent pass. */
+  private depBuf: GPUBuffer;
   private agentBG: GPUBindGroup[];
   private diffuseBG: GPUBindGroup[];
   private renderBG: GPUBindGroup[] = [];
-  private paramData = new ArrayBuffer(64);
+  private paramData = new ArrayBuffer(80);
   private popBuf: GPUBuffer | null = null;
   private countersBuf: GPUBuffer | null = null;
   private freeBuf: GPUBuffer | null = null;
@@ -224,7 +228,7 @@ export class WebGpuEngine implements SlimeEngine {
     const S = GPUBufferUsage;
     const buf = (label: string, size: number, usage: number) =>
       device.createBuffer({ label, size: Math.max(16, size), usage });
-    this.paramBuf = buf('params', 64, S.UNIFORM | S.COPY_DST);
+    this.paramBuf = buf('params', 80, S.UNIFORM | S.COPY_DST);
     this.agentBuf = buf('agents', this.capacity * AGENT_BYTES, S.STORAGE | S.COPY_DST | S.COPY_SRC);
     this.trailBufs = [
       buf('trailA', cells * 4, S.STORAGE | S.COPY_DST | S.COPY_SRC),
@@ -234,6 +238,7 @@ export class WebGpuEngine implements SlimeEngine {
     this.foodBuf = buf('food', cells * 4, S.STORAGE | S.COPY_DST);
     // Always allocated: the agent shader binds it even when occupancy isn't tracked.
     this.occBuf = buf('occupancy', this.trackOcc ? cells * 4 : 16, S.STORAGE | S.COPY_DST);
+    this.depBuf = buf('deposits', cells * 4, S.STORAGE | S.COPY_DST);
     if (this.pop) {
       this.popBuf = buf('population', 48, S.UNIFORM | S.COPY_DST);
       this.countersBuf = buf('counters', 16, S.STORAGE | S.COPY_DST | S.COPY_SRC);
@@ -255,10 +260,12 @@ export class WebGpuEngine implements SlimeEngine {
         entries: bufs.map((b, i) => ({ binding: i, resource: { buffer: b } })),
       });
     const [A, B] = this.trailBufs;
-    this.agentBG = [A, B].map((t) => bg(this.pipes.agent, [this.paramBuf, this.agentBuf, t, this.wallBuf, this.occBuf]));
+    this.agentBG = [A, B].map((t) =>
+      bg(this.pipes.agent, [this.paramBuf, this.agentBuf, t, this.wallBuf, this.occBuf, this.depBuf]),
+    );
     this.diffuseBG = [
-      bg(this.pipes.diffuse, [this.paramBuf, A, B, this.wallBuf, this.foodBuf]),
-      bg(this.pipes.diffuse, [this.paramBuf, B, A, this.wallBuf, this.foodBuf]),
+      bg(this.pipes.diffuse, [this.paramBuf, A, B, this.wallBuf, this.foodBuf, this.depBuf]),
+      bg(this.pipes.diffuse, [this.paramBuf, B, A, this.wallBuf, this.foodBuf, this.depBuf]),
     ];
     if (this.ctx) {
       const rp = renderPipeline(device, this.format);
@@ -295,6 +302,7 @@ export class WebGpuEngine implements SlimeEngine {
     f[13] = p.gain;
     u[14] = MAX_TRAIL * FIXED_SCALE;
     u[15] = (this.exclusion ? 1 : 0) | (this.trackOcc ? 2 : 0);
+    u[16] = Math.max(0, Math.floor(p.diffuseWindow / 2));
     this.device.queue.writeBuffer(this.paramBuf, 0, this.paramData);
   }
 
@@ -388,6 +396,7 @@ export class WebGpuEngine implements SlimeEngine {
       // Each step gets its own submit so the frame counter in the uniform buffer advances.
       this.writeParams();
       const enc = this.device.createCommandEncoder();
+      enc.clearBuffer(this.depBuf);
       const pass = enc.beginComputePass();
       if (agentGroups > 0) {
         pass.setPipeline(this.pipes.agent);
@@ -516,7 +525,7 @@ export class WebGpuEngine implements SlimeEngine {
     if (this.destroyed) return;
     this.destroyed = true;
     this.ctx?.unconfigure();
-    for (const b of [this.paramBuf, this.agentBuf, ...this.trailBufs, this.wallBuf, this.foodBuf, this.occBuf]) b.destroy();
+    for (const b of [this.paramBuf, this.agentBuf, ...this.trailBufs, this.wallBuf, this.foodBuf, this.occBuf, this.depBuf]) b.destroy();
     for (const b of [this.popBuf, this.countersBuf, this.freeBuf, this.queueBuf, this.markBuf]) b?.destroy();
   }
 }
