@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Backend check</title>
+    <link rel="stylesheet" href="/src/demo/style.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <section class="stage">
+        <div class="cmp" id="views"></div>
+      </section>
+      <aside class="panel">
+        <header>
+          <h1>Backend check</h1>
+          <p class="muted">Same seed, params and initial agents on every backend. GPU runs diverge from the CPU reference over time (float math, atomic order), so compare statistics, not pixels.</p>
+        </header>
+        <fieldset>
+          <legend>Run</legend>
+          <div class="row">
+            <button id="step1">Step 1</button>
+            <button id="run">Run 300</button>
+            <button id="reset">Reset</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Results</legend>
+          <p class="stats" id="results">…</p>
+        </fieldset>
+        <fieldset>
+          <legend>CPU determinism</legend>
+          <p class="stats" id="determinism">…</p>
+        </fieldset>
+      </aside>
+    </main>
+    <script type="module" src="/src/demo/compare.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "slime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent-based Physarum (Jones 2010) slime engine: WebGPU, WebGL2 fallback, deterministic CPU reference.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.74",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
+  }
+}

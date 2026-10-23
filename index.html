@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Slime engine</title>
+    <link rel="stylesheet" href="/src/demo/style.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <section class="stage">
+        <div class="view-wrap" id="viewWrap">
+          <canvas id="view"></canvas>
+        </div>
+        <p class="hint">Click: add food · Shift-drag: draw walls · Alt-drag: erase walls</p>
+      </section>
+      <aside class="panel">
+        <header>
+          <h1>Slime engine</h1>
+          <p class="stats" id="stats">starting…</p>
+        </header>
+
+        <fieldset>
+          <legend>Setup</legend>
+          <label>Backend
+            <select id="backend">
+              <option value="auto">auto</option>
+              <option value="webgpu">WebGPU</option>
+              <option value="webgl2">WebGL2</option>
+              <option value="cpu">CPU reference</option>
+            </select>
+          </label>
+          <label>Size
+            <select id="size">
+              <option value="320x180">320 × 180</option>
+              <option value="640x360" selected>640 × 360</option>
+              <option value="1024x576">1024 × 576</option>
+              <option value="1600x900">1600 × 900</option>
+            </select>
+          </label>
+          <label>Agents
+            <select id="agents">
+              <option value="5000">5k</option>
+              <option value="20000">20k</option>
+              <option value="50000">50k</option>
+              <option value="200000" selected>200k</option>
+              <option value="1000000">1M</option>
+              <option value="4000000">4M</option>
+            </select>
+          </label>
+          <label>Scene
+            <select id="scene">
+              <option value="random">Random (free)</option>
+              <option value="disc">Disc (free)</option>
+              <option value="food">Food network</option>
+              <option value="maze">Maze race</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="wrap" checked /> Wrap edges</label>
+          <label class="check"><input type="checkbox" id="exclusion" /> One agent per cell (exclusion)</label>
+          <label class="check"><input type="checkbox" id="population" /> Birth &amp; death (adaptive population)</label>
+          <div class="row">
+            <button id="rebuild">Rebuild</button>
+            <button id="pause">Pause</button>
+            <button id="clearFood">Clear food</button>
+          </div>
+        </fieldset>
+
+        <fieldset id="params">
+          <legend>Parameters</legend>
+        </fieldset>
+
+        <fieldset>
+          <legend>Network graph</legend>
+          <div class="row">
+            <button id="graphBtn">Extract graph</button>
+            <label class="check"><input type="checkbox" id="graphAuto" /> live</label>
+            <button id="graphClear">Hide</button>
+          </div>
+          <p class="stats" id="graphStats">Thresholds the trail, skeletonises it and traces nodes and edges. With 2+ food sources, metrics use them as terminals.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Pong probe <span class="muted">readMass, right strip</span></legend>
+          <canvas id="probe" width="240" height="90"></canvas>
+          <p class="stats" id="probeStats"></p>
+        </fieldset>
+        <p class="muted"><a href="/tero.html">Tero flow model</a> · <a href="/compare.html">Backend check</a></p>
+      </aside>
+    </main>
+    <script type="module" src="/src/demo/main.ts"></script>
+  </body>
+</html>

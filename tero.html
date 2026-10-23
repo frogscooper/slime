@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tero flow model</title>
+    <link rel="stylesheet" href="/src/demo/style.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <section class="stage">
+        <div class="view-wrap"><canvas id="view"></canvas></div>
+        <p class="hint">Tube thickness ∝ conductivity D. Pink: food sources (terminals).</p>
+      </section>
+      <aside class="panel">
+        <header>
+          <h1>Tero flow model</h1>
+          <p class="muted">Current-reinforcement Physarum solver (Tero, Kobayashi &amp; Nakagaki 2007; Tero et al. 2010). Tubes carrying more flux thicken; idle tubes decay.</p>
+        </header>
+        <fieldset>
+          <legend>Setup</legend>
+          <label>Scene
+            <select id="scene">
+              <option value="maze">Maze (2 terminals)</option>
+              <option value="cities">Open field, 12 food sources</option>
+            </select>
+          </label>
+          <label>Response
+            <select id="response">
+              <option value="power">power |Q|^μ (2007)</option>
+              <option value="sigmoid">sigmoid |Q|^μ/(1+|Q|^μ) (2010)</option>
+            </select>
+          </label>
+          <label>Source per step
+            <select id="mode">
+              <option value="fixed">fixed (first terminal)</option>
+              <option value="random-source">random terminal (2010)</option>
+            </select>
+          </label>
+          <label><span>μ</span><output id="muOut">1</output><input id="mu" type="range" min="0.5" max="3" step="0.05" value="1" /></label>
+          <label><span>I₀ (flux)</span><output id="i0Out">1</output><input id="i0" type="range" min="0.25" max="4" step="0.25" value="1" /></label>
+          <label><span>dt</span><output id="dtOut">0.5</output><input id="dt" type="range" min="0.05" max="1" step="0.05" value="0.5" /></label>
+          <div class="row">
+            <button id="reset">Reset</button>
+            <button id="pause">Pause</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Metrics <span class="muted">tubes with D &gt; 5% of max</span></legend>
+          <p class="stats" id="stats">…</p>
+        </fieldset>
+        <p class="muted"><a href="/">Agent model</a> · <a href="/compare.html">Backend check</a></p>
+      </aside>
+    </main>
+    <script type="module" src="/src/demo/tero.ts"></script>
+  </body>
+</html>
