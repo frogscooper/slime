@@ -490,6 +490,26 @@ export class CpuEngine implements SlimeEngine {
     return Promise.resolve(this.readMassSync(region));
   }
 
+  /**
+   * Live agents per row of a region (default: whole map). Unlike readMass, this measures the
+   * organism itself rather than the chemoattractant, which also includes projected food.
+   */
+  readAgentRowsSync(region?: Region): MassReading {
+    const r = clampRegion(region, this.width, this.height);
+    const rows = new Float32Array(r.h);
+    const { agents: f, words: u } = this;
+    let total = 0;
+    for (let i = 0; i < this.capacity; i++) {
+      if (u[i * 4 + 3] & DEAD) continue;
+      const x = Math.floor(f[i * 4]);
+      const y = Math.floor(f[i * 4 + 1]);
+      if (x < r.x || x >= r.x + r.w || y < r.y || y >= r.y + r.h) continue;
+      rows[y - r.y]++;
+      total++;
+    }
+    return { rows, total };
+  }
+
   readTrailSync(): Float32Array {
     const out = new Float32Array(this.trail.length);
     for (let i = 0; i < out.length; i++) out[i] = this.trail[i] / FIXED_SCALE;

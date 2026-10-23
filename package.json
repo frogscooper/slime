@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "batch": "tsx scripts/batch.ts",
-    "stat-report": "tsx scripts/stat-report.ts"
+    "stat-report": "tsx scripts/stat-report.ts",
+    "pong-eval": "tsx scripts/pong-eval.ts",
+    "tracking": "tsx scripts/tracking.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

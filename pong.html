@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Slime Pong</title>
+    <link rel="stylesheet" href="/src/demo/style.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <section class="stage">
+        <div class="view-wrap"><canvas id="view"></canvas></div>
+        <p class="hint">Left: the field. Right: the slime lane. The paddle (yellow bar) sits where the agents (white) are densest; pink is the food the policy placed.</p>
+      </section>
+      <aside class="panel">
+        <header>
+          <h1>Slime Pong</h1>
+          <p class="stats" id="stats">…</p>
+        </header>
+        <fieldset>
+          <legend>Controller</legend>
+          <label>Policy
+            <select id="policy">
+              <option value="intercept">intercept (hand-coded)</option>
+              <option value="follow">follow ball</option>
+              <option value="center">parked</option>
+              <option value="random">random</option>
+              <option value="replay">replay file…</option>
+            </select>
+          </label>
+          <label id="fileRow" hidden>Replay <input type="file" id="file" accept=".json" /></label>
+          <label id="episodeRow" hidden>Episode <select id="episode"></select></label>
+          <label>Seed <input type="number" id="seed" value="1" min="1" style="width: 7em" /></label>
+          <label><span>Ticks per frame</span><output id="speedOut">1</output><input id="speed" type="range" min="1" max="20" value="1" /></label>
+          <div class="row">
+            <button id="restart">Restart</button>
+            <button id="pause">Pause</button>
+          </div>
+        </fieldset>
+        <p class="muted"><a href="/">Agent model</a> · <a href="/tero.html">Tero flow model</a></p>
+      </aside>
+    </main>
+    <script type="module" src="/src/demo/pong.ts"></script>
+  </body>
+</html>
