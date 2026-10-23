@@ -34,6 +34,11 @@ export interface PongConfig {
   warmupSteps: number;
   /** Dense reward weight: -shaping * |paddle - ball.y| / height per tick (0 = sparse only). */
   shaping: number;
+  /**
+   * Ablation: also observe the predicted arrival height and time. This solves the prediction part
+   * of the task, leaving only control of the slime, so it shows which part is hard to learn.
+   */
+  obsIntercept: boolean;
   params: Partial<SlimeParams>;
 }
 
@@ -53,6 +58,7 @@ export const DEFAULT_PONG: PongConfig = {
   episodeTicks: 600,
   warmupSteps: 600,
   shaping: 0,
+  obsIntercept: false,
   params: { SA: 22.5, RA: 45, SD: 5, step: 1, deposit: 5, decay: 0.1, diffuse: 1, diffuseWindow: 3 },
 };
 
@@ -100,7 +106,7 @@ export class PongEnv {
   }
 
   get obsSize() {
-    return 7 + this.cfg.obsBins;
+    return 7 + this.cfg.obsBins + (this.cfg.obsIntercept ? 2 : 0);
   }
   get nActions() {
     return this.cfg.foodBins;
@@ -269,7 +275,15 @@ export class PongEnv {
       this.foodY / c.height,
       spread / c.height,
       ...bins.map((x) => x / total),
+      ...(c.obsIntercept ? [this.predictIntercept() / c.height, this.timeToPaddle() / (2 * c.fieldWidth / c.ballSpeed)] : []),
     ];
+  }
+
+  /** Simulation steps until the ball next reaches the paddle line. */
+  timeToPaddle(): number {
+    const b = this.ball;
+    const F = this.cfg.fieldWidth;
+    return (b.vx > 0 ? F - b.x : b.x + F) / Math.abs(b.vx);
   }
 }
 

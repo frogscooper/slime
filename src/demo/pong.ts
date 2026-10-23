@@ -144,15 +144,20 @@ $<HTMLSelectElement>('policy').addEventListener('change', () => {
 });
 $<HTMLInputElement>('file').addEventListener('change', async () => {
   const f = $<HTMLInputElement>('file').files?.[0];
-  if (!f) return;
-  replay = JSON.parse(await f.text()) as ReplayFile;
+  if (f) loadReplay(JSON.parse(await f.text()) as ReplayFile);
+});
+
+function loadReplay(r: ReplayFile) {
+  replay = r;
+  $<HTMLSelectElement>('policy').value = 'replay';
+  $('fileRow').hidden = false;
   const sel = $<HTMLSelectElement>('episode');
   sel.replaceChildren(
     ...replay.episodes.map((e, i) => new Option(`seed ${e.seed}: ${e.hits} hits / ${e.misses} misses`, String(i))),
   );
   $('episodeRow').hidden = false;
   start();
-});
+}
 $('episode').addEventListener('change', start);
 $('seed').addEventListener('change', start);
 $('restart').addEventListener('click', start);
@@ -164,7 +169,16 @@ $<HTMLInputElement>('speed').addEventListener('input', () => {
   $<HTMLOutputElement>('speedOut').value = $<HTMLInputElement>('speed').value;
 });
 
-start();
+// ?replay=/runs/pong-ppo/replay-ppo.json loads a replay served by the dev server.
+const replayUrl = new URLSearchParams(location.search).get('replay');
+if (replayUrl) {
+  void fetch(replayUrl)
+    .then((r) => r.json())
+    .then((r: ReplayFile) => loadReplay(r))
+    .catch((e) => ($('stats').textContent = `Could not load ${replayUrl}: ${e}`));
+} else {
+  start();
+}
 requestAnimationFrame(loop);
 
 // Console access for debugging.
