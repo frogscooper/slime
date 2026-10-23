@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "batch": "tsx scripts/batch.ts"
+    "batch": "tsx scripts/batch.ts",
+    "stat-report": "tsx scripts/stat-report.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
