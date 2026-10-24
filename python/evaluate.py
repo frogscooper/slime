@@ -41,12 +41,15 @@ def main():
     ap.add_argument("--episodes", type=int, default=20)
     ap.add_argument("--config", help="JSON file with PongConfig overrides")
     ap.add_argument("--out", default=None, help="folder for results and replays (default: model folder)")
+    ap.add_argument("--no-baselines", action="store_true", help="score only the trained model")
     args = ap.parse_args()
 
     config = json.loads(Path(args.config).read_text()) if args.config else {}
     env = SlimePongEnv(config)
     seeds = [FIRST_SEED + i for i in range(args.episodes)]
-    policies = {name: (lambda name: lambda obs: env.baseline_action(name))(name) for name in BASELINES}
+    policies = {} if args.no_baselines else {
+        name: (lambda name: lambda obs: env.baseline_action(name))(name) for name in BASELINES
+    }
     if args.model:
         model = PPO.load(args.model)
         policies["ppo"] = lambda obs: int(model.predict(obs, deterministic=True)[0])

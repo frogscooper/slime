@@ -5,6 +5,7 @@
 Writes:
   model.zip     the stable-baselines3 model (load with PPO.load)
   policy.json   the actor for the browser, with a parity block (python/export_policy.py)
+  policy.web.json  the same actor without the parity block, for the showcase page
   results.json  test-set hit rates, the learning curve and training facts, for the page's charts
   train.json    training settings and the git commit, copied from the run
 """
@@ -112,6 +113,10 @@ def main():
     if config_file:
         cmd += ["--config", str(config_file)]
     subprocess.run(cmd, check=True, cwd=REPO / "python")
+    # A lean copy for the web page: no parity samples or metadata.
+    full = json.loads((out / "policy.json").read_text())
+    lean = {k: full[k] for k in ("format", "config", "obsSize", "nActions", "layers")}
+    (out / "policy.web.json").write_text(json.dumps(lean, separators=(",", ":")))
     print(f"packaged {run.name}/{args.model} -> {out}")
 
 

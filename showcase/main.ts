@@ -3,7 +3,7 @@ import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
 import './style.css';
 
-import policyUrl from '../models/slime-pong/policy.json?url';
+import policyUrl from '../models/slime-pong/policy.web.json?url';
 import results from '../models/slime-pong/results.json';
 import { POLICIES, PongEnv, policyRng } from '../src/pong/env';
 import { MlpPolicy, type PolicyFile } from '../src/pong/policy';

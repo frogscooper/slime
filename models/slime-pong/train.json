@@ -1,8 +1,14 @@
 {
-  "steps": 4000000,
-  "envs": 8,
+  "steps": 10000000,
+  "envs": 7,
   "seed": 1,
-  "config": {},
-  "git_commit": "72c0f2e8a7b5f63f9017da18a45c474edde67be6",
-  "seconds": 2344.1
+  "config": {
+    "obsStack": 4
+  },
+  "n_steps": 512,
+  "gamma": 0.99,
+  "resumed_from": null,
+  "git_commit": "85ad696f9152256604c7dddb078231ce9427e5e8",
+  "git_dirty": true,
+  "seconds": 8642.2
 }

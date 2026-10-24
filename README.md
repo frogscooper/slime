@@ -215,15 +215,44 @@ npm run pong-eval -- --episodes 10
 | Random | 14.5% | −13.7 |
 | Food at the ball's height | 12.5% | −14.8 |
 | PPO, 1M steps (7 min) | 33.4% | −5.6 |
-| **PPO, 4M steps (39 min)** | **55.0%** | **+1.5** |
+| PPO, 4M steps (39 min) | 55.0% | +1.5 |
+| PPO, 12M steps (4M run continued; final model) | 74.7% | +6.4 |
+| **PPO, 4 stacked frames, γ 0.99, best checkpoint at 10M steps (2.4 h)** | **76.4%** | **+6.7** |
 | PPO, 1M steps, also given the predicted arrival point (ablation) | 52.9% | +0.9 |
 | Food at the predicted arrival point (hand-coded) | 90.6% | +9.5 |
 
-- **PPO learns to anticipate.** From ball position and velocity alone, it beats chasing the ball by more than 4× and was still improving at 4M steps.
+- **PPO learns to anticipate.** From ball position and velocity alone, the best policy returns 76% of balls, six times as many as chasing the ball. It was still improving at 10M steps.
+- **The packaged model** (`models/slime-pong/`) is the stacked-frames run's best checkpoint. It was chosen on 10 validation games (seeds 800001+, 80.5%) and then scored once on the 20 test games above. Policies still move by about ±5% between updates (that run's final model scored 71.3%), so the top candidates are within noise of each other.
 - **It hasn't caught up with the hand-coded interceptor.** That controller uses the exact geometry of wall bounces; the learner has to discover it.
 - **Prediction is part of the difficulty, but not all.** Given the predicted arrival point (`configs/pong-intercept-ablation.json`), PPO reaches the 4M result in a quarter of the steps, yet after 1M steps it is still far from 91%. Learning to steer the slime takes time too, because each action shows up in the reward only after about 27 ticks.
 
-**Not tried yet:** longer runs, frame stacking or recurrent policies (the body's lag is partly hidden from the policy), reward shaping (`shaping`), and tuning PPO's settings.
+**Showcase page.** `showcase/` is a standalone page for a portfolio: the trained policy playing live in the browser, a toggle to compare it with the hand-coded controllers, and the results. It loads the packaged model from `models/slime-pong/`.
+
+```bash
+npm run showcase
+```
+
+```bash
+npm run build:showcase
+```
+
+- `npm run showcase` serves it at http://localhost:5174 while you work on it.
+- `npm run build:showcase` writes a static site to `dist-showcase/` with relative paths, so it works from any folder of a site. Add `?embed` to the URL to show only the game and its controls, for an `<iframe>`.
+
+**Packaging a model.** `python/package_model.py` turns a training run into `models/slime-pong/`:
+
+| File | What it is |
+| --- | --- |
+| `model.zip` | The stable-baselines3 model (`PPO.load`) |
+| `policy.json` | The actor for the browser: base64 float32 weights, plus parity samples |
+| `policy.web.json` | The same actor without the parity samples, loaded by the showcase |
+| `config.json` | Pong settings the model was trained with (here `obsStack: 4`) |
+| `results.json` | Test-set hit rates, learning curve and training facts, for the page's charts |
+| `train.json` | Training settings and git commit |
+
+`npm run policy-parity -- models/slime-pong/policy.json --episodes 20` checks the TypeScript forward pass against PyTorch's own decisions and replays the test games entirely in TypeScript.
+
+**Not tried yet:** training beyond 10M steps, recurrent policies, reward shaping (`shaping`), and systematic tuning of PPO's settings.
 
 ## Analysis (`src/analysis`)
 

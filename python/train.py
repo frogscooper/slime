@@ -57,6 +57,10 @@ class Validation(BaseCallback):
         self.next = every
         (out / "validation.csv").write_text("timesteps,hit_rate\n")
 
+    def _on_training_start(self):
+        # A resumed model starts counting from its earlier total, not from zero.
+        self.next = self.num_timesteps + self.every
+
     def _on_step(self) -> bool:
         if self.num_timesteps >= self.next:
             self.next += self.every
