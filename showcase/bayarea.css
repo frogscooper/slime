@@ -1,0 +1,89 @@
+/* Slime Transit: map frame, legend swatches and the scorecard. Tokens come from style.css. */
+
+.map-frame {
+  border-radius: 14px;
+  overflow: hidden;
+  background: #33505c;
+  box-shadow: 0 0 0 1px rgba(38, 34, 26, 0.35), 0 18px 40px -24px rgba(38, 34, 26, 0.55);
+  max-width: 760px;
+}
+
+#map {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.swatch-hub {
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2.5px var(--cobalt);
+}
+
+.swatch-slime {
+  background: var(--physarum);
+}
+
+.swatch-line {
+  background: var(--agar);
+}
+
+.swatch-line::after {
+  inset: 6px 0;
+  background: var(--ink);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin: 0 0 1em;
+}
+
+.scorecard {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.98rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.scorecard th,
+.scorecard td {
+  padding: 10px 12px 10px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--rule);
+}
+
+.scorecard thead th {
+  font-weight: 700;
+  border-bottom: 2px solid var(--ink);
+  white-space: nowrap;
+}
+
+.scorecard tbody th {
+  font-weight: 400;
+  color: var(--ink-soft);
+  min-width: 12rem;
+}
+
+.scorecard td {
+  white-space: nowrap;
+}
+
+.scorecard .range {
+  color: var(--ink-soft);
+  font-size: 0.9em;
+}
+
+@media (max-width: 560px) {
+  .scorecard tbody th {
+    min-width: 8.5rem;
+  }
+  .scorecard td {
+    white-space: normal;
+  }
+}
+
+/* Wider than the prose column, so the four columns breathe. */
+.prose:has(.scorecard) {
+  max-width: 52rem;
+}

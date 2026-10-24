@@ -22,6 +22,10 @@ export interface NetworkMetrics {
   meanEuclid: number;
   /** meanPath / meanEuclid (>= 1; lower is more direct). */
   routeFactor: number;
+  /** Share of terminal pairs joined by the network. */
+  connectedPairs: number;
+  /** Route factor over the connected pairs only (finite whenever any pair is connected). */
+  routeFactorConnected: number;
   /** Fraction of edges whose removal leaves all terminals connected (MST = 0, a ring = 1). */
   faultTolerance: number;
 }
@@ -46,13 +50,22 @@ export function networkMetrics(g: FlowGraph, keep: ArrayLike<boolean> | null, te
   let euclidSum = 0;
   let pairs = 0;
   let connected = true;
+  let linked = 0;
+  let pathLinked = 0;
+  let euclidLinked = 0;
   for (let i = 0; i < terminals.length; i++) {
     const dist = dijkstra(g, inc, on, terminals[i]);
     for (let j = i + 1; j < terminals.length; j++) {
       const d = dist[terminals[j]];
+      const e = Math.hypot(g.x[terminals[i]] - g.x[terminals[j]], g.y[terminals[i]] - g.y[terminals[j]]);
       if (!Number.isFinite(d)) connected = false;
+      else {
+        linked++;
+        pathLinked += d;
+        euclidLinked += e;
+      }
       pathSum += d;
-      euclidSum += Math.hypot(g.x[terminals[i]] - g.x[terminals[j]], g.y[terminals[i]] - g.y[terminals[j]]);
+      euclidSum += e;
       pairs++;
     }
   }
@@ -67,6 +80,8 @@ export function networkMetrics(g: FlowGraph, keep: ArrayLike<boolean> | null, te
     meanPath: pairs ? pathSum / pairs : 0,
     meanEuclid: pairs ? euclidSum / pairs : 0,
     routeFactor: pairs && euclidSum > 0 ? pathSum / euclidSum : Infinity,
+    connectedPairs: pairs ? linked / pairs : 0,
+    routeFactorConnected: linked && euclidLinked > 0 ? pathLinked / euclidLinked : Infinity,
     faultTolerance: edgeCount ? 1 - separating / edgeCount : 0,
   };
 }

@@ -15,7 +15,8 @@
     "tracking": "tsx scripts/tracking.ts",
     "policy-parity": "tsx scripts/policy-parity.ts",
     "showcase": "vite --config vite.showcase.config.ts",
-    "build:showcase": "vite build --config vite.showcase.config.ts"
+    "build:showcase": "vite build --config vite.showcase.config.ts",
+    "bayarea": "tsx scripts/bayarea.ts"
   },
   "devDependencies": {
     "@fontsource-variable/anybody": "^5.3.0",
