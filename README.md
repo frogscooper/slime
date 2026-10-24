@@ -254,6 +254,44 @@ npm run build:showcase
 
 **Not tried yet:** training beyond 10M steps, recurrent policies, reward shaping (`shaping`), and systematic tuning of PPO's settings.
 
+## Slime Transit (Bay Area rail)
+
+A slime grows a rail network between the Bay Area's population centres, and the result is scored against today's rail.
+
+**Data** (`python/bayarea/fetch.py`, then `prepare.py`):
+- **Population:** 2020 census centers of population per tract, from census.gov. 1,678 tracts and 7.44 million people fall in the map window.
+- **Land:** 2020 cartographic tract boundaries, which are clipped to the shoreline, rasterised to a 0.4 km grid.
+- **Water crossings:** water is a wall, except where a bridge or tunnel crosses today (the Golden Gate, Bay Bridge/Transbay Tube, San Mateo, Dumbarton and Richmond–San Rafael). The endpoints are hand-placed and checked to land on land.
+- **Real rail:** BART, Caltrain, VTA, Muni Metro, SMART, ACE and the Capitol Corridor, from OpenStreetMap (© OpenStreetMap contributors, ODbL).
+- **Food:** 30 population-weighted k-means centres of the tracts. Food strength scales with the square root of population.
+
+**Models** (`src/bayarea/models.ts`):
+- **Jones's agents:** 6% density, exclusion, SA = RA = 45°, 4,000 steps; the network is the trail above the automatic threshold.
+- **Tero's flow model:** on a 0.8 km lattice of land, sigmoid response with μ 1.8, a random source each step and flux I₀ 16, 600 steps. Lower flux starves outlying centres, as in Tero 2010.
+
+**Scoring** (`src/bayarea/score.ts`): every network is thinned to a 1-pixel skeleton and turned into a pixel graph. Diagonal links are added only where they don't form 3-pixel loops, so fault tolerance isn't inflated. A centre counts as served within 2 km.
+
+```bash
+npm run bayarea
+```
+
+`npm run bayarea` runs everything (about 8 minutes) and writes `data/bayarea/results.json`.
+
+| | Rail today | Slime agents (5 seeds) | Tero flow model (3 seeds) |
+| --- | --- | --- | --- |
+| Length | 762 km | 709 km (677–760) | 817 km (782–875) |
+| Centres within 2 km (of 30) | 17 | 29.8 (29–30) | 30 |
+| Residents within 2 km | **61%** | 51% (49–53) | 49% (46–51) |
+| Pairs of centres joined | 78% | **100%** | **100%** |
+| Directness (route ÷ straight line) | 1.72 | 1.69 (1.46–1.94) | 1.67 (1.64–1.72) |
+| Fault tolerance | 0.74 | 0.76 (0.62–0.91) | 0.51 (0.37–0.58) |
+
+At about the same length, the slime reaches every centre and joins every pair, with similar directness and fault tolerance. Today's rail covers more residents, because it concentrates on the densest corridors.
+
+The model sees only land and water. It ignores terrain, construction cost, ridership, buses and ferries, so treat the result as a picture of the region's demand, not a transit plan.
+
+The showcase page `showcase/bayarea.html` grows the seed‑1 slime live in the browser. The CPU engine is deterministic, so it's exactly the network that was scored.
+
 ## Analysis (`src/analysis`)
 
 All analysis code is CPU-only and deterministic.

@@ -1,0 +1,11 @@
+{
+  "name": "slime-showdown-server",
+  "private": true,
+  "description": "Local Pokemon Showdown server for training the slime battler (npm run showdown from the repo root).",
+  "scripts": {
+    "start": "node start.mjs"
+  },
+  "dependencies": {
+    "pokemon-showdown": "^0.11.11"
+  }
+}
