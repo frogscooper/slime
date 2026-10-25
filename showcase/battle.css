@@ -101,3 +101,8 @@
     grid-template-columns: 1fr;
   }
 }
+
+.pickers {
+  display: grid;
+  gap: 12px;
+}

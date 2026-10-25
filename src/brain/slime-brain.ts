@@ -23,6 +23,13 @@ export interface BrainConfig {
   stepsPerDecision: number;
   warmupSteps: number;
   params: Partial<SlimeParams>;
+  /**
+   * Optional inner wall: a 2-px ring at this radius (fraction of the arena size, 0 = no wall)
+   * between the slime's core and the sites, with one gate per site.
+   */
+  wallRadius?: number;
+  /** Gate width in px for each site (0 = closed). */
+  gates?: number[];
 }
 
 /**
@@ -77,8 +84,38 @@ export class SlimeBrain {
       exclusion: true,
       params: c.params,
     });
+    const walls = this.walls();
+    if (walls) {
+      this.engine.setObstacles(walls);
+      this.engine.reset(); // spawn outside the wall
+    }
     this.engine.step(c.warmupSteps);
     this.decisions = 0;
+  }
+
+  /** The inner wall with its gates, or null when there is none. */
+  walls(): Uint8Array | null {
+    const { size: n, wallRadius = 0, gates = [] } = this.cfg;
+    if (wallRadius <= 0) return null;
+    const R = wallRadius * n;
+    const mask = new Uint8Array(n * n);
+    const angles = this.siteXY.map(([x, y]) => Math.atan2(y - n / 2, x - n / 2));
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const dx = x + 0.5 - n / 2;
+        const dy = y + 0.5 - n / 2;
+        if (Math.abs(Math.hypot(dx, dy) - R) > 1) continue;
+        const a = Math.atan2(dy, dx);
+        let open = false;
+        angles.forEach((sa, i) => {
+          let d = Math.abs(a - sa);
+          if (d > Math.PI) d = 2 * Math.PI - d;
+          if (d * R < (gates[i] ?? 0) / 2) open = true;
+        });
+        if (!open) mask[y * n + x] = 1;
+      }
+    }
+    return mask;
   }
 
   /** Agents within countRadius of each site. */

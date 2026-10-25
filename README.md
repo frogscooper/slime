@@ -292,6 +292,59 @@ The model sees only land and water. It ignores terrain, construction cost, rider
 
 The showcase page `showcase/bayarea.html` grows the seed‑1 slime live in the browser. The CPU engine is deterministic, so it's exactly the network that was scored.
 
+## Slime Battler (Pokémon Showdown)
+
+Slimes make every decision in Pokémon battles: gen 9 random battles, singles, played on a **local** Showdown server and never the public one.
+
+**The slime brain** (`src/brain/slime-brain.ts`):
+- **The options:** ten food sites on a ring around a 96×96 slime; six switches and four moves. The slime never terastallizes.
+- **Each decision:** the legal sites get food, the slime runs for a fixed number of steps, and the legal site with the most agents nearby is played.
+- **Memory:** the slime persists between turns, so it has inertia.
+- **Tuning:** with the default settings it follows a clear preference 93% of the time, and 80% on the first decision after the preference changes.
+
+**Three ways to drive it:**
+- **Network + slime.** A PPO network (`python/train_showdown.py`) outputs ten feeding strengths, and the slime decides. Training mixes random and max-power opponents.
+- **Network alone.** The same network trained without a slime, deciding by arg-max. This is the control.
+- **Evolved slime.** No network at all (`python/evolve_slime.py`). Fixed senses (`python/slime_showdown/sense.py`) turn the battle into food: expected damage at move sites, type matchup and health at switch sites. CMA-ES then evolved 24 numbers: physiology, the weight of each sense, and an optional inner wall with a gate per site. It ran 25 generations of 12, with 30 battles each against the max-power and heuristic bots, then re-tested the top 3 on 80 fresh battles each.
+
+**Results** (100 games per opponent, networks after 500k decisions each):
+
+| Opponent | Network, through the slime | Same network, slime removed | Network trained without a slime | Evolved slime alone | Its senses, slime removed | poke-env heuristic bot |
+| --- | --- | --- | --- | --- | --- | --- |
+| Random moves | 93% | 86% | 93% | 94% | 99% | 98% |
+| Strongest move | 51% | 51% | 57% | **71%** | 80% | 82% |
+| Heuristic bot | 10% | 14% | 15% | **17%** | 34% | 54% |
+
+- **The evolved slime, with no network, beats both networks.** Its fixed senses already encode expected damage, which the networks must learn from scratch.
+- **Evolution found a simple strategy:**
+  - feed moves by damage and never switch by choice; all its switch sensitivities went negative;
+  - build no walls;
+  - when a faint forces a switch, every option gets zero food, so the slime's body alone picks who comes in.
+- **The slime body costs something.** Without the slime, the same senses win more (80% and 34%). The slime goes against its senses' top option on about 45% of decisions, though that count includes forced switches where all options are tied.
+- **The network trained with a slime learned to drive it.** The slime overrides it on 33% of decisions, against about 44% for a network that never trained with one. Against random play it does better with its slime than without.
+- **More evolution is limited by the senses, not the body.** Fitness plateaued after about 12 generations. Richer senses, such as KO potential, speed and threats, would raise the ceiling.
+
+**Running it**
+
+```bash
+npm run showdown
+```
+
+```bash
+.venv/Scripts/python python/train_showdown.py --mode slime --steps 500000 --envs 8 --out runs/showdown-slime
+```
+
+```bash
+.venv/Scripts/python python/evolve_slime.py --generations 25 --popsize 12 --workers 10 --out runs/evolve
+```
+
+- `npm run showdown` starts the local server on 127.0.0.1:8000, after `cd showdown && npm install`.
+- `train_showdown.py` trains the network+slime agent; use `--mode direct` for the control.
+- `evolve_slime.py` evolves the slime that plays alone.
+- `eval_showdown.py`, `eval_evolved.py`, `record_showdown.py` and `package_showdown.py` evaluate, record replays, and package everything into `models/slime-showdown/` for the page.
+
+The showcase page `showcase/battle.html` replays recorded battles for both slimes. The slime is regrown in the browser from each battle's seed and recorded feeding.
+
 ## Analysis (`src/analysis`)
 
 All analysis code is CPU-only and deterministic.

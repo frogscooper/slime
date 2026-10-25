@@ -28,13 +28,22 @@ interface BattleRec {
   log: Record<string, string[]>;
   player: string;
 }
-interface BattlesFile {
+interface BattleSet {
+  id: string;
+  label: string;
+  /** "network": a trained network sets the food. "evolved": the evolved slime's fixed senses do. */
+  kind: 'network' | 'evolved';
   brain: BrainConfig;
   battles: BattleRec[];
 }
+interface BattlesFile {
+  sets: BattleSet[];
+}
 
 let file: BattlesFile;
+let set: BattleSet;
 let battle: BattleRec;
+let walls: Uint8Array | null = null;
 let brain: SlimeBrain;
 let k = 0; // decision index
 let stepped = 0; // slime steps taken in this decision
@@ -124,6 +133,11 @@ function draw() {
       ctx.fillRect(o + x * s, o + y * s, s + 0.5, s + 0.5);
     }
   }
+  // The evolved slime's inner wall, gates and all.
+  if (walls) {
+    ctx.fillStyle = 'rgba(220, 227, 211, 0.4)';
+    for (let i = 0; i < walls.length; i++) if (walls[i]) ctx.fillRect(o + (i % n) * s, o + Math.floor(i / n) * s, s, s);
+  }
   ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
   const f = brain.engine.agents;
   for (let i = 0; i < brain.engine.capacity; i++) ctx.fillRect(o + Math.floor(f[i * 4]) * s, o + Math.floor(f[i * 4 + 1]) * s, s, s);
@@ -191,9 +205,34 @@ function option(d: DecisionRec, i: number): string {
   return i < 6 ? `switching to ${label}` : label;
 }
 
+function chooseSet(id: string) {
+  set = file.sets.find((x) => x.id === id) ?? file.sets[0];
+  for (const b of $('sets').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.id === set.id));
+  const opponentNames: Record<string, string> = {
+    random: 'a random player',
+    maxpower: 'the strongest-move bot',
+    heuristics: "poke-env's heuristic bot",
+  };
+  const opp = set.battles[0]?.opponent;
+  $('battlesLegend').textContent = `Recorded battles against ${opponentNames[opp] ?? opp}`;
+  const seg = $('battles');
+  seg.replaceChildren(
+    ...set.battles.map((bt, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.i = String(i);
+      btn.textContent = `Battle ${i + 1}: ${bt.won ? 'won' : 'lost'}`;
+      btn.addEventListener('click', () => startBattle(i));
+      return btn;
+    }),
+  );
+  startBattle(Math.max(0, set.battles.findIndex((bt) => bt.won)));
+}
+
 function startBattle(i: number) {
-  battle = file.battles[i];
-  brain = new SlimeBrain(file.brain);
+  battle = set.battles[i];
+  brain = new SlimeBrain(set.brain);
+  walls = brain.walls();
   brain.reset(battle.seed);
   k = 0;
   mismatches = 0;
@@ -210,7 +249,9 @@ function beginDecision() {
   chosen = null;
   pause = 0;
   $('turnHead').textContent = `Turn ${d.turn}: decision ${k + 1} of ${battle.decisions.length}`;
-  $('verdict').textContent = `The network is feeding ${option(d, d.policyChoice)} most. The slime is moving…`;
+  // Who sets the food: a trained network, or the evolved slime's own senses.
+  const lead = set.kind === 'evolved' ? 'Its senses favour' : 'The network is feeding';
+  $('verdict').textContent = `${lead} ${option(d, d.policyChoice)} most. The slime is moving…`;
   $('turnLog').replaceChildren();
 }
 
@@ -221,8 +262,9 @@ function finishDecision() {
   if (res.choice !== d.choice) mismatches++;
   const wanted = option(d, d.policyChoice);
   const got = option(d, res.choice);
+  const who = set.kind === 'evolved' ? 'Its senses favoured' : 'The network wanted';
   $('verdict').textContent =
-    res.choice === d.policyChoice ? `The network wanted ${wanted}, and the slime went with it.` : `The network wanted ${wanted}. The slime chose ${got} instead.`;
+    res.choice === d.policyChoice ? `${who} ${wanted}, and the slime went with it.` : `${who} ${wanted}. The slime chose ${got} instead.`;
   const lines = (battle.log[String(d.turn)] ?? []).map((l) => readable(l, battle.player)).filter((l): l is string => !!l);
   $('turnLog').replaceChildren(
     ...lines.slice(0, 8).map((t) => {
@@ -266,6 +308,7 @@ function winTable() {
     columns: { id: string; label: string }[];
     rates: Record<string, Record<string, number>>;
     overrideRate: number;
+    evolvedOverrideRate: number | null;
   };
   const head = `<thead><tr><th scope="col">Opponent</th>${r.columns.map((c) => `<th scope="col">${c.label}</th>`).join('')}</tr></thead>`;
   const body = r.opponents
@@ -273,7 +316,9 @@ function winTable() {
     .join('');
   $('winrates').innerHTML = head + `<tbody>${body}</tbody>`;
   $('results-intro').textContent = `Win rate over ${r.battles} games against each opponent.`;
-  $('results-note').textContent = `In these games the slime overrode the network's favourite option on ${Math.round(100 * r.overrideRate)}% of decisions.`;
+  $('results-note').textContent =
+    `In these games the slime overrode the network's favourite option on ${Math.round(100 * r.overrideRate)}% of decisions` +
+    (r.evolvedOverrideRate != null ? `, and the evolved slime overrode its own senses on ${Math.round(100 * r.evolvedOverrideRate)}%.` : '.');
 }
 
 // ---------------------------------------------------------------- controls and start
@@ -293,16 +338,17 @@ fetch(battlesUrl)
   .then((res) => res.json())
   .then((f: BattlesFile) => {
     file = f;
-    const seg = $('battles');
-    f.battles.forEach((b, i) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.dataset.i = String(i);
-      btn.textContent = `Battle ${i + 1}: ${b.won ? 'won' : 'lost'}`;
-      btn.addEventListener('click', () => startBattle(i));
-      seg.append(btn);
-    });
-    startBattle(Math.max(0, f.battles.findIndex((b) => b.won)));
+    $('sets').replaceChildren(
+      ...f.sets.map((x) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.id = x.id;
+        btn.textContent = x.label;
+        btn.addEventListener('click', () => chooseSet(x.id));
+        return btn;
+      }),
+    );
+    chooseSet(f.sets[0].id);
     requestAnimationFrame(frame);
   })
   .catch(() => {

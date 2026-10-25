@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Slime Battler</title>
-    <meta name="description" content="A neural network plays Pokémon battles, but every decision goes through a simulated slime mould." />
+    <meta name="description" content="Simulated slime moulds play Pokémon battles: one steered by a neural network, one evolved to play on its own senses." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23F2C21B'/%3E%3C/svg%3E" />
   </head>
   <body>
@@ -12,8 +12,9 @@
       <header class="intro">
         <h1 class="title">Slime Battler</h1>
         <p class="lede">
-          A neural network plays Pokémon battles, but it doesn't pick the moves. It feeds the options it likes, and a
-          simulated slime mould decides: whichever option the slime gathers on is what happens.
+          Simulated slime moulds play Pokémon battles. One is steered by a neural network that can only feed it; the
+          other was evolved and plays on its own senses. Either way, whichever option the slime gathers on is what
+          happens.
         </p>
       </header>
 
@@ -29,10 +30,16 @@
           </div>
         </div>
         <div class="controls">
-          <fieldset class="steer">
-            <legend>Recorded battles against poke-env's heuristic bot</legend>
-            <div class="segmented" id="battles"></div>
-          </fieldset>
+          <div class="pickers">
+            <fieldset class="steer">
+              <legend>Who's feeding the slime</legend>
+              <div class="segmented" id="sets"></div>
+            </fieldset>
+            <fieldset class="steer">
+              <legend id="battlesLegend">Recorded battles</legend>
+              <div class="segmented" id="battles"></div>
+            </fieldset>
+          </div>
           <div class="playback">
             <button type="button" id="play" class="ghost">Pause</button>
             <button type="button" id="speed" class="ghost" aria-pressed="false">Speed ×3</button>
@@ -75,6 +82,12 @@
           <strong>Training.</strong> The network learned by playing on a local Showdown server with PPO, its
           choices always passing through the slime. An identical network trained without the slime shows what the slime
           costs.
+        </p>
+        <p>
+          <strong>The evolved slime.</strong> A second slime has no network at all. Fixed senses turn the battle into
+          food (expected damage at the move sites, type matchup and health at the switch sites), and evolution tuned
+          everything else: its physiology, how much each sense counts, and whether to build walls between its core and
+          the options. Over 25 generations it learned to attack, never to switch by choice, and to do without walls.
         </p>
       </section>
 

@@ -1,0 +1,81 @@
+{
+  "battles": 100,
+  "opponents": [
+    {
+      "id": "random",
+      "label": "Random moves"
+    },
+    {
+      "id": "maxpower",
+      "label": "Strongest move"
+    },
+    {
+      "id": "heuristics",
+      "label": "Heuristic bot"
+    }
+  ],
+  "columns": [
+    {
+      "id": "slime",
+      "label": "Network, through the slime"
+    },
+    {
+      "id": "slime_removed",
+      "label": "Same network, slime removed"
+    },
+    {
+      "id": "no_slime",
+      "label": "Network trained without a slime"
+    },
+    {
+      "id": "evolved",
+      "label": "Evolved slime alone"
+    },
+    {
+      "id": "senses_only",
+      "label": "Its senses, slime removed"
+    },
+    {
+      "id": "heuristic_bot",
+      "label": "poke-env's heuristic bot"
+    }
+  ],
+  "rates": {
+    "slime": {
+      "random": 0.93,
+      "maxpower": 0.51,
+      "heuristics": 0.1
+    },
+    "slime_removed": {
+      "random": 0.86,
+      "maxpower": 0.51,
+      "heuristics": 0.14
+    },
+    "no_slime": {
+      "random": 0.93,
+      "maxpower": 0.57,
+      "heuristics": 0.15
+    },
+    "evolved": {
+      "random": 0.94,
+      "maxpower": 0.71,
+      "heuristics": 0.17
+    },
+    "senses_only": {
+      "random": 0.99,
+      "maxpower": 0.8,
+      "heuristics": 0.34
+    },
+    "heuristic_bot": {
+      "random": 0.98,
+      "maxpower": 0.82,
+      "heuristics": 0.54
+    }
+  },
+  "overrideRate": 0.32648376871789264,
+  "evolvedOverrideRate": 0.4490010515247108,
+  "train": {
+    "slime": null,
+    "direct": null
+  }
+}
